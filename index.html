@@ -40,6 +40,7 @@ input[type=range]{flex:1;height:34px;accent-color:#ffb000}
 <button id="unlock">🔒 Tieni premuto</button>
 <div id="panel">
   <label class="row">Visibilità <input id="alpha" type="range" min="5" max="100" value="50"></label>
+  <label class="row" id="zoomRow" hidden>Zoom <input id="zoom" type="range"> <span id="zoomValue"></span></label>
   <label class="row" id="detailRow" hidden>Dettaglio linee <input id="detail" type="range" min="1" max="100" value="50"></label>
   <div class="grid">
     <button id="pick">🖼️ Disegno</button>
@@ -73,14 +74,15 @@ async function startCamera(){
   starting=true;
   try{
     if(stream)stream.getTracks().forEach(k=>k.stop());
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},zoom:true}});
     cam.srcObject=stream;$('msg').style.display='none';
     await cam.play().catch(()=>{});
     const track=stream.getVideoTracks()[0];
     torchOn=false;$('torch').classList.remove('on');
     $('torch').disabled=!(track.getCapabilities&&track.getCapabilities().torch);
     // Su alcuni telefoni la luce risulta disponibile solo dopo un istante
-    setTimeout(()=>{if(track.getCapabilities&&track.getCapabilities().torch)$('torch').disabled=false},800);
+    setTimeout(()=>{if(track.getCapabilities&&track.getCapabilities().torch)$('torch').disabled=false;setupZoom(track)},800);
+    setupZoom(track);
   }catch(e){
     showError(e.name==='NotAllowedError'?'Permesso negato: consenti l\'uso della fotocamera nelle impostazioni del sito.':'Non riesco ad aprire la fotocamera ('+e.name+').');
   }finally{starting=false}
@@ -89,6 +91,23 @@ $('retry').onclick=startCamera;
 $('torch').onclick=async()=>{
   try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn;$('torch').classList.toggle('on',torchOn)}
   catch(e){$('torch').disabled=true}
+};
+
+/* Zoom della fotocamera: il cursore compare solo se il telefono lo permette */
+function setupZoom(track){
+  const range=track.getCapabilities&&track.getCapabilities().zoom;
+  $('zoomRow').hidden=!range;
+  if(!range)return;
+  const z=$('zoom');
+  z.min=range.min;z.max=range.max;z.step=range.step||.1;
+  z.value=track.getSettings().zoom||Math.max(1,range.min);
+  showZoom();
+}
+function showZoom(){$('zoomValue').textContent=Number($('zoom').value).toFixed(1)+'×'}
+$('zoom').oninput=async()=>{
+  showZoom();
+  try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:Number($('zoom').value)}]})}
+  catch(e){$('zoomRow').hidden=true}
 };
 
 /* Schermo sempre acceso */
