@@ -8,6 +8,6 @@ Il cursore **Zoom** compare se il telefono permette di regolare la fotocamera.
 
 ## Aggancio al foglio
 
-Stampa [foglio.pdf](foglio.pdf) in A4, premi **Aggancia** e disegna tra i quattro quadrati: il modello segue il foglio.
+Stampa [foglio.pdf](foglio.pdf) in A4, premi **Aggancia** e disegna tra i quadrati: il modello segue il foglio.
 
 Il riconoscimento usa [js-aruco2](https://github.com/damianofalcioni/js-aruco2) (licenza in LICENSE-js-aruco2.txt).

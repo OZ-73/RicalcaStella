@@ -51,17 +51,23 @@ input[type=range]{flex:1;height:34px;accent-color:#ffb000}
     <button id="view">🔍 Vista intera</button>
     <button id="torch" disabled>🔦 Luce</button>
     <button id="full">⛶ Schermo</button>
-    <a class="btn" href="foglio.pdf" target="_blank" rel="noopener">🖨️ Foglio</a>
-    <button id="lock" style="grid-column:span 3" disabled>🔓 Blocca</button>
+    <a class="btn" href="foglio.pdf?v=4" target="_blank" rel="noopener">🖨️ Foglio</a>
+    <button id="lens" hidden>📷 Obiettivo</button>
+    <button id="lock" style="grid-column:span 2" disabled>🔓 Blocca</button>
   </div>
+  <p id="info" style="font-size:12px;opacity:.7;text-align:center;margin-top:6px"></p>
   <input id="file" type="file" accept="image/*" hidden>
 </div>
-<script src="cv.js"></script>
-<script src="aruco.js"></script>
+<script src="cv.js?v=4"></script>
+<script src="aruco.js?v=4"></script>
 <script>
 const $=id=>document.getElementById(id);
 const cam=$('cam'),model=$('model'),stage=$('stage'),ctx=model.getContext('2d');
 let source=null,linesOn=false,torchOn=false,stream=null,starting=false;
+const VERSION=4; // da aumentare a ogni modifica, insieme a ?v= e a sw.js
+let lenses=[],lensId=null;
+try{lensId=localStorage.getItem('obiettivo')}catch(e){}
+$('info').textContent='Versione '+VERSION;
 // Posizione del modello: sullo schermo (libero) oppure sul foglio in millimetri (agganciato)
 const free={x:0,y:0,s:1,r:0},sheet={x:0,y:0,s:1,r:0};
 let t=free,mirrored=1,anchored=false,H=null;
@@ -74,7 +80,9 @@ async function startCamera(){
   starting=true;
   try{
     if(stream)stream.getTracks().forEach(k=>k.stop());
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},zoom:true}});
+    const open=id=>navigator.mediaDevices.getUserMedia({audio:false,video:{...(id?{deviceId:{exact:id}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080},zoom:true}});
+    try{stream=await open(lensId)}
+    catch(e){if(!lensId||e.name==='NotAllowedError')throw e;lensId=null;stream=await open(null)} // obiettivo salvato non più valido
     cam.srcObject=stream;$('msg').style.display='none';
     await cam.play().catch(()=>{});
     const track=stream.getVideoTracks()[0];
@@ -83,6 +91,7 @@ async function startCamera(){
     // Su alcuni telefoni la luce risulta disponibile solo dopo un istante
     setTimeout(()=>{if(track.getCapabilities&&track.getCapabilities().torch)$('torch').disabled=false;setupZoom(track)},800);
     setupZoom(track);
+    findLenses();
   }catch(e){
     showError(e.name==='NotAllowedError'?'Permesso negato: consenti l\'uso della fotocamera nelle impostazioni del sito.':'Non riesco ad aprire la fotocamera ('+e.name+').');
   }finally{starting=false}
@@ -97,6 +106,7 @@ $('torch').onclick=async()=>{
 function setupZoom(track){
   const range=track.getCapabilities&&track.getCapabilities().zoom;
   $('zoomRow').hidden=!range;
+  showInfo();
   if(!range)return;
   const z=$('zoom');
   z.min=range.min;z.max=range.max;z.step=range.step||.1;
@@ -108,6 +118,28 @@ $('zoom').oninput=async()=>{
   showZoom();
   try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:Number($('zoom').value)}]})}
   catch(e){$('zoomRow').hidden=true}
+};
+
+/* Obiettivi posteriori: alcuni telefoni espongono il grandangolo come fotocamera separata */
+async function findLenses(){
+  const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  lenses=all.filter(d=>!/front|anterior|user/i.test(d.label));
+  $('lens').hidden=lenses.length<2;
+  $('lock').style.gridColumn=lenses.length<2?'span 3':'span 2';
+  showInfo();
+}
+function showInfo(){
+  const k=stream&&stream.getVideoTracks()[0];if(!k)return;
+  const range=k.getCapabilities&&k.getCapabilities().zoom;
+  const i=lenses.findIndex(d=>d.deviceId===k.getSettings().deviceId);
+  $('info').textContent=`Versione ${VERSION} · obiettivo ${i<0?'?':i+1}/${lenses.length||'?'} · zoom ${range?range.min+'–'+range.max+'×':'non disponibile'}`;
+}
+$('lens').onclick=async()=>{
+  if(starting||lenses.length<2)return;
+  const now=stream&&stream.getVideoTracks()[0].getSettings().deviceId;
+  lensId=lenses[(lenses.findIndex(d=>d.deviceId===now)+1)%lenses.length].deviceId;
+  await startCamera();
+  try{lensId?localStorage.setItem('obiettivo',lensId):localStorage.removeItem('obiettivo')}catch(e){}
 };
 
 /* Schermo sempre acceso */
@@ -188,7 +220,7 @@ function apply(){
   const[a,b,cc,d,e,f,g,hh]=m.map(v=>v/m[8]);
   model.style.transform=`matrix3d(${a},${d},0,${g},${b},${e},0,${hh},0,0,1,0,${cc},${f},0,1)`;
 }
-const SHEET_AREA={w:190,h:215}; // zona libera tra i riferimenti, in mm
+const SHEET_AREA={w:140,h:210}; // zona libera tra i riferimenti, in mm
 function center(){
   if(!source)return;
   if(anchored)Object.assign(sheet,{x:0,y:0,r:0,s:Math.min(SHEET_AREA.w/model.width,SHEET_AREA.h/model.height)});
@@ -246,6 +278,6 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 startCamera();
 </script>
-<script src="ancora.js"></script>
+<script src="ancora.js?v=4"></script>
 </body>
 </html>

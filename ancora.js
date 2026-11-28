@@ -24,10 +24,15 @@ function homography(src,dst){
   return[h[0]*5,h[1]*5,h[2]*500, h[3]*5,h[4]*5,h[5]*500, h[6]/100,h[7]/100,1];
 }
 
-const MARK=30,EDGE=10; // lato e distanza dal bordo, uguali a quelli di foglio.pdf
-const MARKS=[[0,0],[1,0],[1,1],[0,1]].map(([i,j])=>{
-  const x=i?105-EDGE-MARK:-105+EDGE,y=j?148.5-EDGE-MARK:-148.5+EDGE;
-  return[[x,y],[x+MARK,y],[x+MARK,y+MARK],[x,y+MARK]];
+/* Posizione dei quadrati (mm dall'angolo in alto a sinistra), uguale a quella dei fogli stampati.
+   0-3: primo foglio, quattro quadrati da 30 mm. 4-13: foglio attuale, dieci quadrati da 20 mm. */
+const MARKS=[
+  ...[[10,10],[170,10],[170,257],[10,257]].map(p=>[...p,30]),
+  ...[10,95.67,181.33,267].flatMap(y=>[[10,y,20],[180,y,20]]),
+  [95,10,20],[95,267,20]
+].map(([left,top,side])=>{
+  const x=left-105,y=top-148.5;
+  return[[x,y],[x+side,y],[x+side,y+side],[x,y+side]];
 });
 const REF=[[-95,-138.5],[95,-138.5],[95,138.5],[-95,138.5]];
 const grab=document.createElement('canvas'),gctx=grab.getContext('2d',{willReadFrequently:true});
@@ -40,13 +45,15 @@ function track(){
     const k=Math.min(1,960/Math.max(vw,vh)),w=Math.round(vw*k),h=Math.round(vh*k);
     if(grab.width!==w||grab.height!==h){grab.width=w;grab.height=h}
     gctx.drawImage(cam,0,0,w,h);
-    const found=detector.detect(gctx.getImageData(0,0,w,h)).filter(m=>m.id<4);
+    const found=detector.detect(gctx.getImageData(0,0,w,h)).filter(m=>m.id<MARKS.length);
+    // se si vede il foglio nuovo, ignora eventuali riconoscimenti del vecchio
+    const recent=found.some(m=>m.id>=4);
     // dal fotogramma allo schermo, secondo come il video viene mostrato
     const whole=stage.classList.contains('whole'),W=stage.clientWidth,Hs=stage.clientHeight;
     const z=(whole?Math.min:Math.max)(W/vw,Hs/vh),ox=(W-vw*z)/2,oy=whole?0:(Hs-vh*z)/2;
     const src=[],dst=[],seen=new Set();
     for(const m of found){
-      if(seen.has(m.id))continue;
+      if(seen.has(m.id)||(recent&&m.id<4))continue;
       seen.add(m.id);
       m.corners.forEach((c,i)=>{src.push(MARKS[m.id][i]);dst.push({x:ox+c.x/k*z,y:oy+c.y/k*z})});
     }
@@ -61,7 +68,7 @@ function track(){
       }else smooth=now;
       lastSeen=performance.now();
       H=homography(REF,smooth);apply();
-      $('status').textContent=`⚓ Foglio agganciato (${seen.size}/4)`;
+      $('status').textContent=`⚓ Foglio agganciato (${seen.size} quadrati)`;
     }else if(performance.now()-lastSeen>500)$('status').textContent='🔎 Cerco i riferimenti del foglio…';
   }
   timer=setTimeout(track,30);
