@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
 
     private lateinit var preview: PreviewView
-    private lateinit var overlay: OverlayView
+    private lateinit var drawing: OverlayView
     private lateinit var panel: LinearLayout
     private lateinit var status: TextView
     private lateinit var info: TextView
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
             scaleType = PreviewView.ScaleType.FIT_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        overlay = OverlayView(this)
+        drawing = OverlayView(this)
         status = TextView(this).apply {
             setTextColor(Color.WHITE)
             setBackgroundColor(PANEL_COLOR)
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         val stage = FrameLayout(this).apply {
             clipChildren = true
             addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(drawing, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(unlock, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
             // scala logaritmica: più precisione ai valori bassi
             setZoom(minZoom * (maxZoom / minZoom).pow(value / STEPS.toFloat()))
         }
-        val visibilitySlider = slider(100, 50) { overlay.visibility01 = max(5, it) / 100f }
+        val visibilitySlider = slider(100, 50) { drawing.visibility01 = max(5, it) / 100f }
         val detailSlider = slider(100, detail) {
             detail = it
             render(false)
@@ -158,8 +158,8 @@ class MainActivity : ComponentActivity() {
             detailRow.visibility = if (linesOn) View.VISIBLE else View.GONE
             render(false)
         }
-        val mirror = button("Specchia") { mark(it, overlay.toggleMirror()) }
-        val center = button("Centra") { overlay.center() }
+        val mirror = button("Specchia") { mark(it, drawing.toggleMirror()) }
+        val center = button("Centra") { drawing.center() }
         val anchor = button("Aggancia") { toggleAnchor(it) }
         torchButton = button("Luce") {
             torchOn = !torchOn
@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setLocked(locked: Boolean) {
-        overlay.locked = locked
+        drawing.locked = locked
         panel.visibility = if (locked) View.GONE else View.VISIBLE
         unlock.visibility = if (locked) View.VISIBLE else View.GONE
     }
@@ -320,8 +320,8 @@ class MainActivity : ComponentActivity() {
         anchored = !anchored
         smooth = null
         lastSeen = 0
-        overlay.sheetMatrix = null
-        overlay.anchored = anchored
+        drawing.sheetMatrix = null
+        drawing.anchored = anchored
         mark(button, anchored)
         status.text = SEARCHING
         status.visibility = if (anchored) View.VISIBLE else View.GONE
@@ -358,7 +358,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun show(result: SheetTracker.Result?, width: Int, height: Int, searched: Boolean) {
-        overlay.frameRatio = width / height.toFloat()
+        drawing.frameRatio = width / height.toFloat()
         if (!anchored || !searched) return
         val now = SystemClock.elapsedRealtime()
         if (result == null) {
@@ -366,7 +366,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         // dal fotogramma alla vista
-        val rect = overlay.videoRect()
+        val rect = drawing.videoRect()
         val scale = rect[2] / width
         val points = FloatArray(8) { result.points[it] * scale + rect[it % 2] }
         val previous = smooth
@@ -382,7 +382,7 @@ class MainActivity : ComponentActivity() {
         smooth = next
         lastSeen = now
         val matrix = Matrix()
-        if (matrix.setPolyToPoly(SheetTracker.REFERENCE, 0, next, 0, 4)) overlay.sheetMatrix = matrix
+        if (matrix.setPolyToPoly(SheetTracker.REFERENCE, 0, next, 0, 4)) drawing.sheetMatrix = matrix
         status.text = "⚓ Foglio agganciato (${result.markers} quadrati)"
     }
 
@@ -414,11 +414,11 @@ class MainActivity : ComponentActivity() {
         val request = ++renderRequest
         val lines = linesOn
         val level = detail
-        if (recenter) overlay.setImage(source, true)
+        if (recenter) drawing.setImage(source, true)
         imageThread.execute {
             val result = if (lines) extractLines(source, level) else source
             // vale solo l'ultima richiesta
-            runOnUiThread { if (request == renderRequest) overlay.setImage(result, false) }
+            runOnUiThread { if (request == renderRequest) drawing.setImage(result, false) }
         }
     }
 
