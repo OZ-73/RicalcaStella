@@ -51,20 +51,20 @@ input[type=range]{flex:1;height:34px;accent-color:#ffb000}
     <button id="view">🔍 Vista intera</button>
     <button id="torch" disabled>🔦 Luce</button>
     <button id="full">⛶ Schermo</button>
-    <a class="btn" href="foglio.pdf?v=4" target="_blank" rel="noopener">🖨️ Foglio</a>
+    <a class="btn" href="foglio.pdf?v=5" target="_blank" rel="noopener">🖨️ Foglio</a>
     <button id="lens" hidden>📷 Obiettivo</button>
     <button id="lock" style="grid-column:span 2" disabled>🔓 Blocca</button>
   </div>
   <p id="info" style="font-size:12px;opacity:.7;text-align:center;margin-top:6px"></p>
   <input id="file" type="file" accept="image/*" hidden>
 </div>
-<script src="cv.js?v=4"></script>
-<script src="aruco.js?v=4"></script>
+<script src="cv.js?v=5"></script>
+<script src="aruco.js?v=5"></script>
 <script>
 const $=id=>document.getElementById(id);
 const cam=$('cam'),model=$('model'),stage=$('stage'),ctx=model.getContext('2d');
 let source=null,linesOn=false,torchOn=false,stream=null,starting=false;
-const VERSION=4; // da aumentare a ogni modifica, insieme a ?v= e a sw.js
+const VERSION=5; // da aumentare a ogni modifica, insieme a ?v= e a sw.js
 let lenses=[],lensId=null;
 try{lensId=localStorage.getItem('obiettivo')}catch(e){}
 $('info').textContent='Versione '+VERSION;
@@ -278,6 +278,6 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 startCamera();
 </script>
-<script src="ancora.js?v=4"></script>
+<script src="ancora.js?v=5"></script>
 </body>
 </html>

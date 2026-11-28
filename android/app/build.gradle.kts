@@ -9,10 +9,12 @@ android {
 
     defaultConfig {
         applicationId = "it.oz73.ricalcastella"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+        // il Pixel e i telefoni recenti usano solo questa architettura
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     compileOptions {
@@ -28,4 +30,5 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camera")
     implementation("androidx.camera:camera-lifecycle:$camera")
     implementation("androidx.camera:camera-view:$camera")
+    implementation("org.opencv:opencv:4.12.0")
 }

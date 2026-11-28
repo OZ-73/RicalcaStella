@@ -31,7 +31,9 @@ const MARKS=[
   ...[10,95.67,181.33,267].flatMap(y=>[[10,y,20],[180,y,20]]),
   [95,10,20],[95,267,20]
 ].map(([left,top,side])=>{
-  const x=left-105,y=top-148.5;
+  // la misura comprende un bordo bianco: il quadrato nero è rientrato di un decimo per lato
+  const x=left+side/10-105,y=top+side/10-148.5;
+  side*=.8;
   return[[x,y],[x+side,y],[x+side,y+side],[x,y+side]];
 });
 const REF=[[-95,-138.5],[95,-138.5],[95,138.5],[-95,138.5]];
