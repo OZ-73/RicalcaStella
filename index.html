@@ -12,7 +12,10 @@
 html,body{height:100%;overflow:hidden;background:#1b1b2f;color:#fff;font:16px system-ui,sans-serif}
 #stage{position:fixed;inset:0;overflow:hidden;touch-action:none}
 video{width:100%;height:100%;object-fit:cover}
-#model{position:absolute;left:50%;top:50%;transform-origin:center;pointer-events:none;opacity:.5;display:none}
+.whole video{object-fit:contain;object-position:center top}
+#model{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;opacity:.5;display:none}
+#status{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));background:rgba(27,27,47,.85);border-radius:12px;padding:8px 12px;font-size:14px;pointer-events:none}
+#panel a{text-decoration:none;display:flex;align-items:center;justify-content:center}
 button,.btn{background:#32325a;color:#fff;border:0;border-radius:14px;padding:12px 6px;font:inherit;font-size:14px;text-align:center}
 button.on{background:#ffb000;color:#000}
 button:disabled{opacity:.35}
@@ -33,6 +36,7 @@ input[type=range]{flex:1;height:34px;accent-color:#ffb000}
   <canvas id="model"></canvas>
 </div>
 <div id="msg"><p id="msgText"></p><button id="retry">Riprova</button></div>
+<div id="status" hidden></div>
 <button id="unlock">🔒 Tieni premuto</button>
 <div id="panel">
   <label class="row">Visibilità <input id="alpha" type="range" min="5" max="100" value="50"></label>
@@ -42,17 +46,24 @@ input[type=range]{flex:1;height:34px;accent-color:#ffb000}
     <button id="lines" disabled>✏️ Linee</button>
     <button id="mirror" disabled>↔️ Specchia</button>
     <button id="reset" disabled>🎯 Centra</button>
+    <button id="anchor">⚓ Aggancia</button>
+    <button id="view">🔍 Vista intera</button>
     <button id="torch" disabled>🔦 Luce</button>
     <button id="full">⛶ Schermo</button>
-    <button id="lock" style="grid-column:span 2" disabled>🔓 Blocca</button>
+    <a class="btn" href="foglio.pdf" target="_blank" rel="noopener">🖨️ Foglio</a>
+    <button id="lock" style="grid-column:span 3" disabled>🔓 Blocca</button>
   </div>
   <input id="file" type="file" accept="image/*" hidden>
 </div>
+<script src="cv.js"></script>
+<script src="aruco.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const cam=$('cam'),model=$('model'),stage=$('stage'),ctx=model.getContext('2d');
 let source=null,linesOn=false,torchOn=false,stream=null,starting=false;
-let t={x:0,y:0,s:1,r:0,m:1};
+// Posizione del modello: sullo schermo (libero) oppure sul foglio in millimetri (agganciato)
+const free={x:0,y:0,s:1,r:0},sheet={x:0,y:0,s:1,r:0};
+let t=free,mirrored=1,anchored=false,H=null;
 
 /* Fotocamera */
 function showError(text){$('msgText').textContent=text;$('msg').style.display='block'}
@@ -106,7 +117,11 @@ $('file').onchange=()=>{
     URL.revokeObjectURL(url);
     model.style.display='block';
     ['lines','mirror','reset','lock'].forEach(i=>$(i).disabled=false);
-    render();center();
+    render();
+    // prepara entrambe le posizioni
+    const mode=anchored;
+    for(const m of [true,false]){anchored=m;t=m?sheet:free;center()}
+    anchored=mode;t=mode?sheet:free;apply();
   };
   img.onerror=()=>{URL.revokeObjectURL(url);alert('Immagine non leggibile')};
   img.src=url;$('file').value='';
@@ -142,14 +157,30 @@ function render(){
 $('lines').onclick=()=>{linesOn=!linesOn;$('lines').classList.toggle('on',linesOn);$('detailRow').hidden=!linesOn;render()};
 let pending;$('detail').oninput=()=>{clearTimeout(pending);pending=setTimeout(render,120)};
 $('alpha').oninput=()=>model.style.opacity=$('alpha').value/100;
-$('mirror').onclick=()=>{t.m*=-1;t.r=-t.r;$('mirror').classList.toggle('on',t.m<0);apply()};
+$('mirror').onclick=()=>{mirrored*=-1;free.r=-free.r;sheet.r=-sheet.r;$('mirror').classList.toggle('on',mirrored<0);apply()};
 
-function apply(){model.style.transform=`translate(-50%,-50%) translate(${t.x}px,${t.y}px) rotate(${t.r}rad) scale(${t.s*t.m},${t.s})`}
+function apply(){
+  const base=anchored?H:[1,0,innerWidth/2,0,1,innerHeight/2,0,0,1];
+  model.style.visibility=base?'visible':'hidden';
+  if(!base||!source)return;
+  const c=Math.cos(t.r),n=Math.sin(t.r),sx=t.s*mirrored,sy=t.s,w=model.width/2,h=model.height/2;
+  const own=[c*sx,-n*sy,t.x-c*sx*w+n*sy*h, n*sx,c*sy,t.y-n*sx*w-c*sy*h, 0,0,1];
+  const m=mul(base,own);
+  const[a,b,cc,d,e,f,g,hh]=m.map(v=>v/m[8]);
+  model.style.transform=`matrix3d(${a},${d},0,${g},${b},${e},0,${hh},0,0,1,0,${cc},${f},0,1)`;
+}
+const SHEET_AREA={w:190,h:215}; // zona libera tra i riferimenti, in mm
 function center(){
-  const free=innerHeight-($('panel').offsetHeight||0);
-  t={x:0,y:(free-innerHeight)/2,s:Math.min(innerWidth/model.width,free/model.height)*.9,r:0,m:t.m};apply();
+  if(!source)return;
+  if(anchored)Object.assign(sheet,{x:0,y:0,r:0,s:Math.min(SHEET_AREA.w/model.width,SHEET_AREA.h/model.height)});
+  else{
+    const room=innerHeight-($('panel').offsetHeight||0);
+    Object.assign(free,{x:0,y:(room-innerHeight)/2,s:Math.min(innerWidth/model.width,room/model.height)*.9,r:0});
+  }
+  apply();
 }
 $('reset').onclick=center;
+addEventListener('resize',apply);
 
 /* Gesti: un dito sposta, due dita ingrandiscono e ruotano */
 const pts=new Map();
@@ -158,19 +189,24 @@ stage.addEventListener('pointerdown',e=>{if(!source||locked())return;try{stage.s
 stage.addEventListener('pointermove',e=>{
   const old=pts.get(e.pointerId);if(!old)return;
   const now={x:e.clientX,y:e.clientY};
-  if(pts.size===1){t.x+=now.x-old.x;t.y+=now.y-old.y}
+  const inv=anchored&&H?invert(H):null;
+  if(anchored&&!inv){pts.set(e.pointerId,now);return}
+  // coordinate del tocco nello spazio in cui si trova il modello
+  const at=p=>inv?project(inv,p.x,p.y):{x:p.x-innerWidth/2,y:p.y-innerHeight/2};
+  const p0=at(old),p1=at(now);
+  if(pts.size===1){t.x+=p1.x-p0.x;t.y+=p1.y-p0.y}
   else{
     const entry=[...pts].find(([id])=>id!==e.pointerId);if(!entry)return;
-    const o=entry[1];
-    const d0=Math.hypot(old.x-o.x,old.y-o.y),d1=Math.hypot(now.x-o.x,now.y-o.y);
-    if(d0>10&&d1>10){
-      const k=Math.min(20,Math.max(.03,t.s*d1/d0))/t.s;
-      const a=Math.atan2(now.y-o.y,now.x-o.x)-Math.atan2(old.y-o.y,old.x-o.x);
+    const o=entry[1],q=at(o);
+    if(Math.hypot(old.x-o.x,old.y-o.y)>10&&Math.hypot(now.x-o.x,now.y-o.y)>10){
+      const ratio=Math.hypot(p1.x-q.x,p1.y-q.y)/Math.hypot(p0.x-q.x,p0.y-q.y);
+      const unit=anchored?.3:1; // millimetri sul foglio oppure pixel
+      const k=Math.min(20*unit,Math.max(.03*unit,t.s*ratio))/t.s;
+      const a=Math.atan2(p1.y-q.y,p1.x-q.x)-Math.atan2(p0.y-q.y,p0.x-q.x);
       // il punto tra le dita resta fermo sul disegno
-      const cx=innerWidth/2,cy=innerHeight/2;
-      const vx=cx+t.x-(old.x+o.x)/2,vy=cy+t.y-(old.y+o.y)/2;
-      t.x=(now.x+o.x)/2+k*(vx*Math.cos(a)-vy*Math.sin(a))-cx;
-      t.y=(now.y+o.y)/2+k*(vx*Math.sin(a)+vy*Math.cos(a))-cy;
+      const vx=t.x-(p0.x+q.x)/2,vy=t.y-(p0.y+q.y)/2;
+      t.x=(p1.x+q.x)/2+k*(vx*Math.cos(a)-vy*Math.sin(a));
+      t.y=(p1.y+q.y)/2+k*(vx*Math.sin(a)+vy*Math.cos(a));
       t.s*=k;t.r+=a;
     }
   }
@@ -191,5 +227,6 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 startCamera();
 </script>
+<script src="ancora.js"></script>
 </body>
 </html>

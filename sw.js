@@ -1,6 +1,6 @@
 // Funziona offline; quando c'è rete scarica sempre la versione più recente
-const CACHE='ricalca-v1';
-const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE='ricalca-v2';
+const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','cv.js','aruco.js','ancora.js','foglio.pdf'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
